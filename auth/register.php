@@ -1,8 +1,8 @@
 <?php
-require __DIR__ . '/account_db.php';
+require_once __DIR__ . '/../includes/db.php';
 
-if (isset($_SESSION['user_id'])) {
-    redirect('profile.php');
+if (is_logged_in()) {
+    redirect('../reports/dashboard.php');
 }
 
 $name = $email = $error = '';
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $stmt = db()->prepare('INSERT INTO Users (name, email, password_hash) VALUES (?, ?, ?)');
             $stmt->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
-            $_SESSION['notice'] = 'Account created. You can now sign in.';
+            flash('Account created. You can now sign in.');
             redirect('login.php');
         } catch (PDOException $exception) {
             if ($exception->getCode() !== '23000') {
@@ -36,10 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $title = 'Create a student account';
-require __DIR__ . '/header.php';
+$layout = 'auth';
+require __DIR__ . '/../includes/header.php';
 ?>
 <form method="post">
-    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <?= csrf_input() ?>
     <label for="name">Full name</label>
     <input id="name" name="name" value="<?= h($name) ?>" autocomplete="name" maxlength="100" required>
     <label for="email">Email address</label>
@@ -51,6 +52,4 @@ require __DIR__ . '/header.php';
     <button type="submit">Create account</button>
 </form>
 <p>Already registered? <a href="login.php">Sign in</a></p>
-</main>
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
