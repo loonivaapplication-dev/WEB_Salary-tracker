@@ -82,31 +82,4 @@ function save_salary_record($pdo, $user_id, $type, $start, $end, $s) {
             period_end = VALUES(period_end), total_hours = VALUES(total_hours),
             hourly_rate = VALUES(hourly_rate), total_salary = VALUES(total_salary)"
     );
-    $stmt->execute([$user_id, $type, $start, $end, $s['hours'], $s['rate'], $s['salary']]);
-}
-
-// Update one saved record, only if it already exists
-function refresh_one($pdo, $user_id, $type, $start, $end) {
-    $check = $pdo->prepare(
-        "SELECT 1 FROM Salary_Records WHERE user_id = ? AND period_type = ? AND period_start = ?"
-    );
-    $check->execute([$user_id, $type, $start]);
-
-    if ($check->fetchColumn()) {
-        $s = summarize($pdo, $user_id, $start, $end);
-        if ($s['rate'] > 0) {
-            save_salary_record($pdo, $user_id, $type, $start, $end, $s);
-        }
-    }
-}
-
-// Call after adding, editing or deleting a work record
-function refresh_saved_records($pdo, $user_id, $date) {
-    $week_start  = date('Y-m-d', strtotime('monday this week', strtotime($date)));
-    $week_end    = date('Y-m-d', strtotime($week_start . ' +6 days'));
-    $month_start = date('Y-m-01', strtotime($date));
-    $month_end   = date('Y-m-t', strtotime($date));
-
-    refresh_one($pdo, $user_id, 'weekly', $week_start, $week_end);
-    refresh_one($pdo, $user_id, 'monthly', $month_start, $month_end);
-}
+    $stmt->execute([$user_id, $type, $start, $end, $s['hours'],
