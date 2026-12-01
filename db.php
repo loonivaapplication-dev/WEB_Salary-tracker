@@ -1,15 +1,15 @@
 <?php
-// Shared setup: database connection, login check, helpers.
+// Database connection and shared helper functions
 session_start();
 
 $pdo = new PDO(
     "mysql:host=localhost;dbname=salary_calculator;charset=utf8mb4",
-    "root",   // change to your MySQL username
-    "",       // change to your MySQL password
+    "root",   // MySQL username
+    "",       // MySQL password
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
 
-// Member 1's login should set $_SESSION['user_id']
+// Send user to login page if not logged in
 function require_login() {
     if (!isset($_SESSION['user_id'])) {
         header("Location: login.php");
@@ -17,12 +17,12 @@ function require_login() {
     }
 }
 
-// Safely print text in HTML
+// Print text safely in HTML
 function h($text) {
     return htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
 }
 
-// Hours worked = (end - start) minus break. Returns null if invalid.
+// Hours worked = (end - start) - break. Returns null if invalid.
 function calc_hours($start, $end, $break) {
     $minutes = (strtotime($end) - strtotime($start)) / 60 - $break;
     if ($minutes <= 0 || $break < 0) {
@@ -30,9 +30,10 @@ function calc_hours($start, $end, $break) {
     }
     return round($minutes / 60, 2);
 }
-// ===== Member 3: earnings summaries and Salary_Records =====
 
-// Latest saved hourly rate (same rule as calculator.php). 0 if none saved.
+// ===== Member 3: earnings summaries =====
+
+// Get the latest hourly rate (0 if none)
 function get_hourly_rate($pdo, $user_id) {
     $stmt = $pdo->prepare("SELECT hourly_rate FROM Wage_Settings WHERE user_id = ? ORDER BY wage_id DESC LIMIT 1");
     $stmt->execute([$user_id]);
@@ -40,7 +41,7 @@ function get_hourly_rate($pdo, $user_id) {
     return $rate ? (float) $rate : 0.0;
 }
 
-// Total hours / shifts / earnings between two dates (inclusive).
+// Total hours, shifts and salary between two dates
 function summarize($pdo, $user_id, $start, $end) {
     $stmt = $pdo->prepare(
         "SELECT COALESCE(SUM(total_hours), 0) AS hours, COUNT(*) AS shifts
@@ -60,7 +61,7 @@ function summarize($pdo, $user_id, $start, $end) {
     ];
 }
 
-// Individual work records in the period (for the detail table).
+// Work records between two dates
 function period_records($pdo, $user_id, $start, $end) {
     $stmt = $pdo->prepare(
         "SELECT * FROM Work_Records
@@ -71,7 +72,7 @@ function period_records($pdo, $user_id, $start, $end) {
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
-// Save (or refresh) one Salary_Records row. Same user + type + start date = update.
+// Save a salary record (updates it if it already exists)
 function save_salary_record($pdo, $user_id, $type, $start, $end, $s) {
     $stmt = $pdo->prepare(
         "INSERT INTO Salary_Records
@@ -84,26 +85,28 @@ function save_salary_record($pdo, $user_id, $type, $start, $end, $s) {
     $stmt->execute([$user_id, $type, $start, $end, $s['hours'], $s['rate'], $s['salary']]);
 }
 
-// Keep saved snapshots in sync: if a weekly/monthly record already exists for the
-// period containing $date, recalculate it. Call after adding/editing/deleting a work record.
-function refresh_saved_records($pdo, $user_id, $date) {
-    $periods = [
-        'weekly'  => [date('Y-m-d', strtotime('monday this week', strtotime($date))), null],
-        'monthly' => [date('Y-m-01', strtotime($date)), null],
-    ];
-    $periods['weekly'][1]  = date('Y-m-d', strtotime($periods['weekly'][0] . ' +6 days'));
-    $periods['monthly'][1] = date('Y-m-t', strtotime($date));
+// Update one saved record, only if it already exists
+function refresh_one($pdo, $user_id, $type, $start, $end) {
+    $check = $pdo->prepare(
+        "SELECT 1 FROM Salary_Records WHERE user_id = ? AND period_type = ? AND period_start = ?"
+    );
+    $check->execute([$user_id, $type, $start]);
 
-    foreach ($periods as $type => [$start, $end]) {
-        $check = $pdo->prepare(
-            "SELECT 1 FROM Salary_Records WHERE user_id = ? AND period_type = ? AND period_start = ?"
-        );
-        $check->execute([$user_id, $type, $start]);
-        if ($check->fetchColumn()) {
-            $s = summarize($pdo, $user_id, $start, $end);
-            if ($s['rate'] > 0) {
-                save_salary_record($pdo, $user_id, $type, $start, $end, $s);
-            }
+    if ($check->fetchColumn()) {
+        $s = summarize($pdo, $user_id, $start, $end);
+        if ($s['rate'] > 0) {
+            save_salary_record($pdo, $user_id, $type, $start, $end, $s);
         }
     }
+}
+
+// Call after adding, editing or deleting a work record
+function refresh_saved_records($pdo, $user_id, $date) {
+    $week_start  = date('Y-m-d', strtotime('monday this week', strtotime($date)));
+    $week_end    = date('Y-m-d', strtotime($week_start . ' +6 days'));
+    $month_start = date('Y-m-01', strtotime($date));
+    $month_end   = date('Y-m-t', strtotime($date));
+
+    refresh_one($pdo, $user_id, 'weekly', $week_start, $week_end);
+    refresh_one($pdo, $user_id, 'monthly', $month_start, $month_end);
 }
