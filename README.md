@@ -4,7 +4,6 @@ A PHP + MySQL web app where international students record their part-time work
 hours, save an hourly wage and see their earnings (weekly, monthly, full history).
 Administrators can manage user accounts.
 
-Student ID: 20253698
 
 ## Folder structure
 
